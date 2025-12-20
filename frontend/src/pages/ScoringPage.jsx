@@ -33,7 +33,34 @@ export function ScoringPage() {
             setLoading(false);
         }
     };
-    const handleReport = async () => { setGenerating(true); try { await generateReport(rfpId); navigate(`/rfp/${rfpId}/audit`); } finally { setGenerating(false); } };
+    const handleReport = async () => {
+        setGenerating(true);
+        try {
+            const result = await generateReport(rfpId);
+            if (result.report_markdown) {
+                // Download as markdown file
+                const blob = new Blob([result.report_markdown], { type: 'text/markdown' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `vendor_evaluation_report_${rfpId}.md`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            } else if (result.detail) {
+                // Error from backend
+                alert(`Error: ${result.detail}`);
+            } else {
+                alert('Report generation failed. Please ensure vendor processing is complete.');
+            }
+        } catch (err) {
+            console.error('Report error:', err);
+            alert(`Failed to generate report: ${err.message}`);
+        } finally {
+            setGenerating(false);
+        }
+    };
     const chartData = vendors.map(v => ({ name: v.name.substring(0, 10), score: Math.round(v.score * 100) }));
 
     if (loading) return <AppLayout title="Scoring"><div className="flex items-center justify-center h-64 text-slate-400">Loading...</div></AppLayout>;
