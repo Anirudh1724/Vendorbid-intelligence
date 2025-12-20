@@ -31,6 +31,7 @@ export function DashboardPage() {
 
     const totalVendors = rfps.reduce((acc, r) => acc + (r.vendor_count || 0), 0);
     const totalClauses = rfps.reduce((acc, r) => acc + (r.clauses_count || 0), 0);
+    const totalEvaluations = rfps.reduce((acc, r) => acc + (r.evaluation_count || 0), 0);
 
     // Derive Status Data
     const statusCounts = rfps.reduce((acc, r) => {
@@ -73,7 +74,7 @@ export function DashboardPage() {
                 <KPICard title="Total RFPs" value={rfps.length} change={0} icon={FileText} changeLabel="Real-time" />
                 <KPICard title="Active Vendors" value={totalVendors} change={0} icon={Users} changeLabel="Real-time" />
                 <KPICard title="Clauses Extracted" value={totalClauses} change={0} icon={ClipboardList} changeLabel="Real-time" />
-                <KPICard title="Evaluations Done" value="0" change={0} icon={BarChart3} changeLabel="Real-time" />
+                <KPICard title="Evaluations Done" value={totalEvaluations} change={0} icon={BarChart3} changeLabel="Real-time" />
             </div>
 
             {/* Charts Row */}

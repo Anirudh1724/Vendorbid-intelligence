@@ -22,10 +22,10 @@ function App() {
       <Route path="/rfp/:rfpId/scores" element={<ScoringPage />} />
       <Route path="/rfp/:rfpId/audit" element={<AuditPage />} />
 
-      <Route path="/vendors" element={<Navigate to="/rfp" replace />} />
-      <Route path="/evaluation" element={<Navigate to="/rfp" replace />} />
-      <Route path="/scoring" element={<Navigate to="/rfp" replace />} />
-      <Route path="/audit" element={<Navigate to="/rfp" replace />} />
+      <Route path="/vendors" element={<VendorUploadPage />} />
+      <Route path="/evaluation" element={<EvaluationMatrixPage />} />
+      <Route path="/scoring" element={<ScoringPage />} />
+      <Route path="/audit" element={<AuditPage />} />
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

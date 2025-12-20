@@ -16,7 +16,31 @@ export function AuditPage() {
     const [expanded, setExpanded] = useState(null);
 
     useEffect(() => { if (rfpId) loadResults(); }, [rfpId]);
-    const loadResults = async () => { try { const r = await getSessionResults(rfpId); setClauses(r.clauses || []); setEvaluations(r.evaluations || {}); const list = Object.keys(r.vendor_profiles || {}).map(id => ({ id, name: r.vendor_profiles[id]?.company_name || id })); setVendors(list); if (list.length) setExpanded(list[0].id); } finally { setLoading(false); } };
+
+    const loadResults = async () => {
+        try {
+            const r = await getSessionResults(rfpId);
+            setClauses(r.clauses || []);
+
+            // Group evaluations by vendor_id (backend returns flat array)
+            const evalsArray = r.evaluations || [];
+            const groupedEvals = {};
+            evalsArray.forEach(ev => {
+                if (!groupedEvals[ev.vendor_id]) {
+                    groupedEvals[ev.vendor_id] = [];
+                }
+                groupedEvals[ev.vendor_id].push(ev);
+            });
+            setEvaluations(groupedEvals);
+
+            const list = Object.keys(r.vendor_profiles || {}).map(id => ({ id, name: r.vendor_profiles[id]?.company_name || id }));
+            setVendors(list);
+            if (list.length) setExpanded(list[0].id);
+        } finally {
+            setLoading(false);
+        }
+    };
+
     const getFailures = (vid) => (evaluations[vid] || []).filter(e => e.status === 'NON_COMPLIANT' || e.status === 'PARTIAL');
     const getClause = (cid) => clauses.find(c => c.clause_id === cid);
 

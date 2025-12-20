@@ -11,7 +11,8 @@ from operator import add
 
 class ClauseInfo(TypedDict):
     """Represents an extracted clause from the RFP."""
-    clause_id: str
+    clause_id: str  # System-generated ID for tracking (used as fallback)
+    original_reference: str | None  # Original clause number from document (e.g., "3.2.1", "ITB-4.5")
     text: str
     category: Literal["LEGAL", "TECHNICAL", "FINANCIAL", "ETHICAL"]
     severity: Literal["MANDATORY", "CONDITIONAL_MANDATORY", "OPTIONAL", "INFORMATIONAL"]

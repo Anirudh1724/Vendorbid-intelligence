@@ -106,7 +106,8 @@ async def get_recent_rfps():
             "status": session.get("status", "unknown"),
             "vendor_count": len(session.get("vendors", {})),
             "created_at": session.get("created_at"),
-            "clauses_count": len(session.get("clauses", []))
+            "clauses_count": len(session.get("clauses", [])),
+            "evaluation_count": len(session.get("evaluations", []))
         })
     # Sort by created_at desc
     rfps.sort(key=lambda x: x["created_at"], reverse=True)
@@ -305,8 +306,9 @@ async def upload_vendors(
     
     session = rfp_sessions[rfp_id]
     
-    if not session.get("rfp_complete"):
-        raise HTTPException(status_code=400, detail="RFP processing not complete. Wait for RFP to finish.")
+    # Allow vendor upload even if RFP is still processing
+    # Vendor extraction can run in parallel, but compliance will wait for RFP
+    rfp_in_progress = not session.get("rfp_complete")
     
     from app.pdf_parser import extract_text_from_pdf
     
@@ -328,19 +330,23 @@ async def upload_vendors(
         }
         vendor_ids.append(vendor_id)
     
-    # Start processing vendors in background
-    background_tasks.add_task(process_vendors_task, rfp_id, vendor_ids)
+    # Start processing vendors in background (will wait for RFP if needed)
+    background_tasks.add_task(process_vendors_task, rfp_id, vendor_ids, rfp_in_progress)
     
     return {
         "rfp_id": rfp_id,
         "vendor_ids": vendor_ids,
-        "message": f"Uploaded {len(vendor_ids)} vendor(s). Processing started.",
+        "message": f"Uploaded {len(vendor_ids)} vendor(s). Processing started." + (" (RFP still processing - compliance will start after)" if rfp_in_progress else ""),
         "stream_url": f"/api/rfp/{rfp_id}/vendors/stream"
     }
 
 
-async def process_vendors_task(rfp_id: str, vendor_ids: list[str]):
-    """Process vendors in parallel with streaming updates."""
+async def process_vendors_task(rfp_id: str, vendor_ids: list[str], wait_for_rfp: bool = False):
+    """Process vendors in parallel with streaming updates.
+    
+    If wait_for_rfp is True, vendor profile extraction runs immediately but
+    compliance evaluation waits until RFP processing is complete.
+    """
     from app.sse_events import (
         agent_start, agent_progress, agent_complete, 
         vendor_parsing, vendor_complete, compliance_update, score_update, error_event
@@ -352,6 +358,12 @@ async def process_vendors_task(rfp_id: str, vendor_ids: list[str]):
     
     session = rfp_sessions[rfp_id]
     session["status"] = "processing_vendors"
+    
+    # If RFP is still processing, wait for it before starting compliance
+    if wait_for_rfp:
+        session["events"].append(agent_progress("Orchestrator", "RFP still processing - vendor extraction will start, compliance will wait...").to_sse())
+        while not session.get("rfp_complete"):
+            await asyncio.sleep(0.5)
     
     async def process_single_vendor(vendor_id):
         vendor_data = session["vendors"][vendor_id]

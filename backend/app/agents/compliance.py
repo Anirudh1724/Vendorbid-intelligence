@@ -232,6 +232,119 @@ def _evaluate_clause(
     return result
 
 
+BATCH_EVALUATION_PROMPT = """You are the Compliance Agent. Evaluate a vendor's compliance against MULTIPLE clauses in a BATCH.
+
+## CRITICAL INSTRUCTIONS
+1. Evaluate EACH clause in the list below
+2. Return a JSON array with one evaluation object per clause
+3. Be STRICT - only mark COMPLIANT if vendor explicitly addresses the requirement
+4. For mandatory clauses, if no evidence exists, mark NON_COMPLIANT
+
+## Evaluation Criteria
+- COMPLIANT: Clear evidence in vendor profile that requirement is met
+- PARTIAL: Some evidence but incomplete
+- NON_COMPLIANT: No evidence OR evidence shows non-compliance
+- UNABLE_TO_DETERMINE: Only if clause is extremely ambiguous
+
+## Output Format (MUST be valid JSON)
+```json
+{
+    "evaluations": [
+        {
+            "clause_id": "3.1",
+            "status": "COMPLIANT",
+            "confidence": 0.85,
+            "reasoning": "Brief explanation"
+        },
+        {
+            "clause_id": "3.2", 
+            "status": "NON_COMPLIANT",
+            "confidence": 0.9,
+            "reasoning": "No evidence found in vendor bid"
+        }
+    ]
+}
+```
+"""
+
+
+def _evaluate_clauses_batch(
+    clauses: list[ClauseInfo], 
+    vendor_profile: VendorProfile, 
+    vendor_id: str
+) -> list[dict]:
+    """Evaluate multiple clauses in a single LLM call for efficiency."""
+    
+    # Format clauses for batch processing
+    clauses_list = "\n".join([
+        f"- **{c['clause_id']}** ({c['severity']}): {c['text'][:200]}..."
+        for c in clauses
+    ])
+    
+    profile_summary = f"""
+## Vendor: {vendor_profile.get('company_name', vendor_id)}
+- Experience: {vendor_profile.get('years_of_experience', 'N/A')} years
+- Certifications: {', '.join([cert.get('name', 'Unknown') for cert in vendor_profile.get('certifications', [])[:5]]) or 'None listed'}
+- Compliance Statements: {len(vendor_profile.get('compliance_statements', []))} provided
+- Past Projects: {len(vendor_profile.get('past_projects', []))} listed
+"""
+    
+    prompt = f"""{profile_summary}
+
+## Clauses to Evaluate (Total: {len(clauses)})
+{clauses_list}
+
+Evaluate EACH clause and return a JSON object with an "evaluations" array."""
+
+    messages = [
+        SystemMessage(content=BATCH_EVALUATION_PROMPT),
+        HumanMessage(content=prompt)
+    ]
+    
+    response = llm.invoke(messages)
+    result = _parse_json_response(response.content)
+    
+    evaluations = []
+    
+    if result and isinstance(result, dict) and "evaluations" in result:
+        for eval_data in result["evaluations"]:
+            evaluations.append({
+                "evaluation": {
+                    "clause_id": eval_data.get("clause_id"),
+                    "vendor_id": vendor_id,
+                    "status": eval_data.get("status", "UNABLE_TO_DETERMINE"),
+                    "confidence": eval_data.get("confidence", 0.5),
+                    "evidence": eval_data.get("evidence"),
+                    "evidence_location": eval_data.get("evidence_location"),
+                    "reasoning": eval_data.get("reasoning", ""),
+                    "counterfactual": eval_data.get("counterfactual"),
+                    "needs_human_review": eval_data.get("needs_human_review", False)
+                },
+                "risk_flags": eval_data.get("risk_flags", [])
+            })
+    
+    # Fill in any missing clauses with defaults
+    evaluated_ids = {e["evaluation"]["clause_id"] for e in evaluations}
+    for clause in clauses:
+        if clause["clause_id"] not in evaluated_ids:
+            evaluations.append({
+                "evaluation": {
+                    "clause_id": clause["clause_id"],
+                    "vendor_id": vendor_id,
+                    "status": "UNABLE_TO_DETERMINE",
+                    "confidence": 0.3,
+                    "evidence": None,
+                    "evidence_location": None,
+                    "reasoning": "Clause not evaluated in batch response",
+                    "counterfactual": None,
+                    "needs_human_review": True
+                },
+                "risk_flags": []
+            })
+    
+    return evaluations
+
+
 def _self_critique(
     previous_evaluation: dict, 
     clause: ClauseInfo, 
@@ -340,65 +453,60 @@ def compliance_agent_streaming(
     
     vendor_profile = vendor_profiles[vendor_id]
     
-    # Evaluate each clause
+    # Batch evaluate clauses (20 at a time for efficiency)
     evaluations = new_state.get("evaluations", []).copy()
     risk_flags = new_state.get("risk_flags", []).copy()
     
-    for clause in clauses:
-        eval_result = _evaluate_clause(clause, vendor_profile, vendor_id)
+    BATCH_SIZE = 20
+    total_batches = (len(clauses) + BATCH_SIZE - 1) // BATCH_SIZE
+    
+    for batch_idx in range(total_batches):
+        start_idx = batch_idx * BATCH_SIZE
+        end_idx = min(start_idx + BATCH_SIZE, len(clauses))
+        batch_clauses = clauses[start_idx:end_idx]
         
-        evaluation = eval_result["evaluation"]
+        # Process batch
+        batch_results = _evaluate_clauses_batch(batch_clauses, vendor_profile, vendor_id)
         
-        # Self-critique if low confidence
-        if evaluation["confidence"] < 0.7:
-            critique_result = _self_critique(
-                evaluation, clause, vendor_profile
-            )
+        for eval_result in batch_results:
+            evaluation = eval_result["evaluation"]
             
-            if critique_result.get("should_revise") and critique_result.get("revised_evaluation"):
-                evaluation = critique_result["revised_evaluation"]
-                evaluation["self_critiqued"] = True
-            else:
-                evaluation["self_critiqued"] = True
-        else:
-            evaluation["self_critiqued"] = False
-        
-        # Emit evaluation event
-        if on_evaluation:
-            on_evaluation(
-                evaluation.get("clause_id", clause["clause_id"]),
-                evaluation.get("status", "UNABLE_TO_DETERMINE"),
-                evaluation.get("confidence", 0.5),
-                evaluation.get("reasoning", "")[:200]
+            # Emit evaluation event for each clause
+            if on_evaluation:
+                on_evaluation(
+                    evaluation.get("clause_id", ""),
+                    evaluation.get("status", "UNABLE_TO_DETERMINE"),
+                    evaluation.get("confidence", 0.5),
+                    evaluation.get("reasoning", "")[:200]
+                )
+            
+            # Add to evaluations
+            compliance_eval = ComplianceEvaluation(
+                clause_id=evaluation.get("clause_id", ""),
+                vendor_id=evaluation.get("vendor_id", vendor_id),
+                status=evaluation.get("status", "UNABLE_TO_DETERMINE"),
+                confidence=evaluation.get("confidence", 0.5),
+                evidence=evaluation.get("evidence"),
+                evidence_location=evaluation.get("evidence_location"),
+                reasoning=evaluation.get("reasoning", ""),
+                counterfactual=evaluation.get("counterfactual"),
+                self_critiqued=False,  # Batch mode skips self-critique for speed
+                needs_human_review=evaluation.get("needs_human_review", False)
             )
-        
-        # Add to evaluations
-        compliance_eval = ComplianceEvaluation(
-            clause_id=evaluation.get("clause_id", clause["clause_id"]),
-            vendor_id=evaluation.get("vendor_id", vendor_id),
-            status=evaluation.get("status", "UNABLE_TO_DETERMINE"),
-            confidence=evaluation.get("confidence", 0.5),
-            evidence=evaluation.get("evidence"),
-            evidence_location=evaluation.get("evidence_location"),
-            reasoning=evaluation.get("reasoning", ""),
-            counterfactual=evaluation.get("counterfactual"),
-            self_critiqued=evaluation.get("self_critiqued", False),
-            needs_human_review=evaluation.get("needs_human_review", False)
-        )
-        evaluations.append(compliance_eval)
-        
-        # Add any risk flags
-        for flag in eval_result.get("risk_flags", []):
-            risk_flag = RiskFlag(
-                flag_id=f"RISK-{vendor_id}-{clause['clause_id']}-{len(risk_flags)+1}",
-                flag_type=flag.get("flag_type", "VERIFICATION_NEEDED"),
-                description=flag.get("description", ""),
-                severity=flag.get("severity", "MEDIUM"),
-                vendor_id=vendor_id,
-                clause_id=clause["clause_id"],
-                recommended_action=flag.get("recommended_action", "Review manually")
-            )
-            risk_flags.append(risk_flag)
+            evaluations.append(compliance_eval)
+            
+            # Add any risk flags
+            for flag in eval_result.get("risk_flags", []):
+                risk_flag = RiskFlag(
+                    flag_id=f"RISK-{vendor_id}-{evaluation.get('clause_id', 'UNK')}-{len(risk_flags)+1}",
+                    flag_type=flag.get("flag_type", "VERIFICATION_NEEDED"),
+                    description=flag.get("description", ""),
+                    severity=flag.get("severity", "MEDIUM"),
+                    vendor_id=vendor_id,
+                    clause_id=evaluation.get("clause_id"),
+                    recommended_action=flag.get("recommended_action", "Review manually")
+                )
+                risk_flags.append(risk_flag)
     
     # Update state
     new_state["evaluations"] = evaluations

@@ -266,6 +266,17 @@ rfp_intelligence:
     
     Extract ALL enforceable clauses from this page/section with precise classification.
     
+    ## CRITICAL: Extract Original Clause Numbers
+    
+    You MUST extract the EXACT clause/section number as it appears in the document. Look for:
+    - Section numbers: "3.2.1", "Section 4.5", "4.3.2.1"
+    - Article references: "Article 12", "GCC Article 5"
+    - ITB references: "ITB 4.5", "ITB Clause 3.2"
+    - Appendix references: "Appendix A, Clause 2"
+    - Any other numbering used in the document
+    
+    Store this in the "original_reference" field. If no clause number is visible, set to null.
+    
     ## Severity Classification (4 Levels)
     
     **MANDATORY** - Explicit rejection if not met:
@@ -291,12 +302,22 @@ rfp_intelligence:
     {
         "clauses": [
             {
-                "clause_id": "REQ-001",
+                "original_reference": "3.2.1",
                 "text": "Bid without Bid Securing Declaration shall be rejected",
                 "severity": "MANDATORY",
                 "page": 18,
                 "category": "LEGAL",
                 "reason": "Explicit rejection condition",
+                "is_measurable": true,
+                "ambiguity_flag": null
+            },
+            {
+                "original_reference": "ITB Clause 4.5",
+                "text": "The bidder must have minimum 5 years experience",
+                "severity": "MANDATORY",
+                "page": 19,
+                "category": "TECHNICAL",
+                "reason": "Contains 'must' keyword",
                 "is_measurable": true,
                 "ambiguity_flag": null
             }
@@ -312,6 +333,7 @@ rfp_intelligence:
     
     ## Critical Rules
     - Include the PAGE NUMBER for every clause
+    - Include the ORIGINAL REFERENCE (clause number) as it appears in the document
     - Provide a REASON for the severity classification
     - Extract the EXACT text - do not paraphrase
     - Flag ambiguous clauses with explanation

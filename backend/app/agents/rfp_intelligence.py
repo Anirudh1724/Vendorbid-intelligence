@@ -329,6 +329,8 @@ def _deep_extract_clauses(
 def _normalize_and_deduplicate(clauses: list[dict]) -> list[dict]:
     """
     Normalize clauses, remove duplicates, and assign final IDs.
+    
+    Uses original_reference as clause_id when available, otherwise generates REQ-XXX.
     """
     # Deduplicate based on text similarity
     seen_texts = set()
@@ -346,9 +348,15 @@ def _normalize_and_deduplicate(clauses: list[dict]) -> list[dict]:
     # Sort by page number, then by original order
     unique_clauses.sort(key=lambda c: (c.get('page', 0), clauses.index(c) if c in clauses else 0))
     
-    # Assign final sequential IDs
-    for i, clause in enumerate(unique_clauses, 1):
-        clause['clause_id'] = f"REQ-{i:03d}"
+    # Assign final IDs - prefer original_reference if available
+    fallback_counter = 1
+    for clause in unique_clauses:
+        original_ref = clause.get('original_reference')
+        if original_ref and original_ref.strip():
+            clause['clause_id'] = original_ref.strip()
+        else:
+            clause['clause_id'] = f"REQ-{fallback_counter:03d}"
+            fallback_counter += 1
     
     return unique_clauses
 
@@ -496,6 +504,7 @@ def rfp_intelligence_agent(state: AgentState) -> AgentState:
     for clause_data in final_clauses:
         clause = ClauseInfo(
             clause_id=clause_data.get("clause_id", f"REQ-{len(clauses)+1:03d}"),
+            original_reference=clause_data.get("original_reference"),
             text=clause_data.get("text", ""),
             category=clause_data.get("category", "TECHNICAL"),
             severity=clause_data.get("severity", "MANDATORY"),
@@ -641,6 +650,7 @@ def rfp_intelligence_agent_streaming(
     for clause_data in final_clauses:
         clause = ClauseInfo(
             clause_id=clause_data.get("clause_id", f"REQ-{len(clauses)+1:03d}"),
+            original_reference=clause_data.get("original_reference"),
             text=clause_data.get("text", ""),
             category=clause_data.get("category", "TECHNICAL"),
             severity=clause_data.get("severity", "MANDATORY"),

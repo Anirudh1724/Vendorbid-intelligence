@@ -6,9 +6,9 @@ export function Sidebar() {
     const { rfpId } = useParams();
     const location = useLocation();
 
-    // If we are in an RFP context (URL contains /rfp/...), use that ID
-    // Otherwise try to extract from path if useParams failed (e.g. nested routes)
-    const currentRfpId = rfpId || (location.pathname.match(/\/rfp\/([^\/]+)/)?.[1]);
+    // Priority: URL params > path regex > localStorage (for cross-page persistence)
+    const storedRfpId = localStorage.getItem('activeRfpId');
+    const currentRfpId = rfpId || (location.pathname.match(/\/rfp\/([^\/]+)/)?.[1]) || storedRfpId;
 
     const navItems = [
         { path: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },

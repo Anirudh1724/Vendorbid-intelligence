@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle, Circle, Loader2 } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
@@ -6,7 +6,7 @@ import { FileUploadCard } from '../components/shared/FileUploadCard';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
-import { uploadRfp, streamRfpProgress } from '../api/client';
+import { uploadRfp, streamRfpProgress, getSessionResults } from '../api/client';
 
 const STAGES = [
     { id: 'upload', label: 'Uploading Document' },
@@ -25,12 +25,56 @@ export function RfpUploadPage() {
 
     const addLog = (msg, type = 'info') => setLogs(prev => [...prev, { msg, type, time: new Date().toLocaleTimeString() }]);
 
+    // Restore session on mount
+    useEffect(() => {
+        const storedRfpId = localStorage.getItem('activeRfpId');
+        if (storedRfpId) {
+            setRfpId(storedRfpId);
+            setStage(1); // Immediately show progress UI while we fetch session
+            setUploading(true);
+            addLog(`Restoring session: ${storedRfpId}`, 'info');
+
+            getSessionResults(storedRfpId)
+                .then(session => {
+                    if (session.clauses?.length > 0) {
+                        setClauses(session.clauses);
+                        addLog(`Loaded ${session.clauses.length} clauses`, 'success');
+                    }
+
+                    if (session.rfp_complete) {
+                        setStage(3);
+                        setUploading(false);
+                        addLog('RFP processing complete', 'success');
+                    } else {
+                        // Still processing - reconnect to stream
+                        setStage(session.clauses?.length > 0 ? 2 : 1);
+                        streamRfpProgress(storedRfpId, {
+                            onAgentProgress: (d) => { addLog(d.message || 'Processing...'); if (d.phase >= 3) setStage(2); },
+                            onClauseExtracted: (c) => { setClauses(prev => [...prev, c]); addLog(`Clause: ${c.clause_id}`); },
+                            onRfpComplete: (d) => { setStage(3); addLog(`Done: ${d.total_clauses} clauses`, 'success'); },
+                            onError: (m) => addLog(m, 'error'),
+                            onDone: () => setUploading(false),
+                        });
+                    }
+                })
+                .catch(() => {
+                    localStorage.removeItem('activeRfpId');
+                    setRfpId(null);
+                    setStage(-1);
+                    setUploading(false);
+                    addLog('Session expired, please upload again', 'info');
+                });
+        }
+    }, []);
+
     const handleUpload = async (file) => {
         setUploading(true); setStage(0);
         addLog(`Uploading ${file.name}...`);
         try {
             const result = await uploadRfp(file);
             setRfpId(result.rfp_id);
+            // Save to localStorage for session persistence
+            localStorage.setItem('activeRfpId', result.rfp_id);
             addLog(`RFP ID: ${result.rfp_id}`, 'success');
             setStage(1);
             streamRfpProgress(result.rfp_id, {
@@ -43,14 +87,30 @@ export function RfpUploadPage() {
         } catch (err) { addLog(err.message, 'error'); setUploading(false); }
     };
 
+    // Helper to reset and start new upload
+    const handleStartNew = () => {
+        localStorage.removeItem('activeRfpId');
+        setRfpId(null);
+        setStage(-1);
+        setUploading(false);
+        setLogs([]);
+        setClauses([]);
+    };
+
     return (
         <AppLayout title="RFP Processing" subtitle="Upload and analyze RFP documents">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="space-y-6">
-                    <FileUploadCard title="Upload RFP Document" description="AI-powered clause extraction" onUpload={handleUpload} uploading={uploading} />
+                    {/* Only show upload card when no active session */}
+                    {stage < 0 && !uploading && (
+                        <FileUploadCard title="Upload RFP Document" description="AI-powered clause extraction" onUpload={handleUpload} uploading={uploading} />
+                    )}
                     {stage >= 0 && (
                         <Card>
-                            <CardHeader><CardTitle>Progress</CardTitle></CardHeader>
+                            <CardHeader className="flex flex-row items-center justify-between">
+                                <CardTitle>Progress</CardTitle>
+                                <Button variant="secondary" size="sm" onClick={handleStartNew}>Start New</Button>
+                            </CardHeader>
                             <CardContent className="space-y-3">
                                 {STAGES.map((s, i) => (
                                     <div key={s.id} className="flex items-center gap-3">
