@@ -95,6 +95,24 @@ async def health_check():
 # NEW INCREMENTAL ENDPOINTS - RFP UPLOAD WITH IMMEDIATE PROCESSING
 # ============================================================================
 
+@app.get("/api/rfps")
+async def get_recent_rfps():
+    """Get list of active RFP sessions."""
+    rfps = []
+    for rfp_id, session in rfp_sessions.items():
+        rfps.append({
+            "rfp_id": rfp_id,
+            "name": session.get("rfp_filename", "Untitled RFP"),
+            "status": session.get("status", "unknown"),
+            "vendor_count": len(session.get("vendors", {})),
+            "created_at": session.get("created_at"),
+            "clauses_count": len(session.get("clauses", []))
+        })
+    # Sort by created_at desc
+    rfps.sort(key=lambda x: x["created_at"], reverse=True)
+    return rfps
+
+
 @app.post("/api/rfp/upload")
 async def upload_rfp(
     background_tasks: BackgroundTasks,
@@ -270,7 +288,7 @@ async def get_rfp_clauses(rfp_id: str):
     }
 
 
-@app.post("/api/rfp/{rfp_id}/vendors")
+@app.post("/api/rfp/{rfp_id}/vendors/upload")
 async def upload_vendors(
     rfp_id: str,
     background_tasks: BackgroundTasks,
@@ -280,7 +298,7 @@ async def upload_vendors(
     Upload vendor bids to an existing RFP session.
     
     Processing starts immediately for each vendor.
-    Stream progress via /api/rfp/{rfp_id}/vendor-stream
+    Stream progress via /api/rfp/{rfp_id}/vendors/stream
     """
     if rfp_id not in rfp_sessions:
         raise HTTPException(status_code=404, detail="RFP session not found")
@@ -317,15 +335,15 @@ async def upload_vendors(
         "rfp_id": rfp_id,
         "vendor_ids": vendor_ids,
         "message": f"Uploaded {len(vendor_ids)} vendor(s). Processing started.",
-        "stream_url": f"/api/rfp/{rfp_id}/vendor-stream"
+        "stream_url": f"/api/rfp/{rfp_id}/vendors/stream"
     }
 
 
 async def process_vendors_task(rfp_id: str, vendor_ids: list[str]):
-    """Process vendors sequentially with streaming updates."""
+    """Process vendors in parallel with streaming updates."""
     from app.sse_events import (
         agent_start, agent_progress, agent_complete, 
-        vendor_parsing, vendor_complete, compliance_update, score_update
+        vendor_parsing, vendor_complete, compliance_update, score_update, error_event
     )
     from app.agents.vendor_intelligence import vendor_intelligence_agent_streaming
     from app.agents.compliance import compliance_agent_streaming
@@ -335,7 +353,7 @@ async def process_vendors_task(rfp_id: str, vendor_ids: list[str]):
     session = rfp_sessions[rfp_id]
     session["status"] = "processing_vendors"
     
-    for vendor_id in vendor_ids:
+    async def process_single_vendor(vendor_id):
         vendor_data = session["vendors"][vendor_id]
         vendor_data["status"] = "parsing"
         
@@ -376,11 +394,12 @@ async def process_vendors_task(rfp_id: str, vendor_ids: list[str]):
             def on_vendor_progress(msg):
                 session["events"].append(agent_progress("Vendor Intelligence", msg).to_sse())
             
-            state = vendor_intelligence_agent_streaming(state, vendor_id, on_progress=on_vendor_progress)
+            # Run vendor intelligence (CPU-bound but async wrapper)
+            state = await asyncio.to_thread(vendor_intelligence_agent_streaming, state, vendor_id, on_progress=on_vendor_progress)
             
             # Update session with vendor profile
             session["vendor_profiles"].update(state.get("vendor_profiles", {}))
-            session["risk_flags"] = state.get("risk_flags", [])
+            session["risk_flags"].extend(state.get("risk_flags", []))
             
             vendor_data["status"] = "evaluating"
             profile = session["vendor_profiles"].get(vendor_id, {})
@@ -400,11 +419,12 @@ async def process_vendors_task(rfp_id: str, vendor_ids: list[str]):
                     compliance_update(vendor_id, clause_id, status, confidence, reasoning).to_sse()
                 )
             
-            state = compliance_agent_streaming(state, vendor_id, on_evaluation=on_compliance)
+            # Run compliance agent (CPU-bound but async wrapper)
+            state = await asyncio.to_thread(compliance_agent_streaming, state, vendor_id, on_evaluation=on_compliance)
             
             # Update evaluations
-            session["evaluations"] = state.get("evaluations", [])
-            session["risk_flags"] = state.get("risk_flags", [])
+            session["evaluations"].extend(state.get("evaluations", []))
+            session["risk_flags"].extend(state.get("risk_flags", []))
             
             vendor_data["status"] = "complete"
             
@@ -430,15 +450,16 @@ async def process_vendors_task(rfp_id: str, vendor_ids: list[str]):
         except Exception as e:
             vendor_data["status"] = "error"
             vendor_data["error"] = str(e)
-            from app.sse_events import error_event
             session["events"].append(error_event(f"Vendor {vendor_id} failed: {str(e)}").to_sse())
-            # Continue with other vendors
+
+    # Run all vendors in parallel
+    await asyncio.gather(*(process_single_vendor(vid) for vid in vendor_ids))
     
     session["status"] = "vendors_complete"
     session["processing_complete"] = True
 
 
-@app.get("/api/rfp/{rfp_id}/vendor-stream")
+@app.get("/api/rfp/{rfp_id}/vendors/stream")
 async def stream_vendor_progress(rfp_id: str):
     """
     SSE endpoint for streaming vendor processing + compliance progress.
@@ -502,7 +523,7 @@ async def get_session_results(rfp_id: str):
     }
 
 
-@app.post("/api/rfp/{rfp_id}/generate-report")
+@app.post("/api/rfp/{rfp_id}/report")
 async def generate_report(rfp_id: str):
     """Generate final report from existing results (< 5 seconds)."""
     if rfp_id not in rfp_sessions:

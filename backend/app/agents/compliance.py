@@ -213,7 +213,7 @@ def _evaluate_clause(
     response = llm.invoke(messages)
     result = _parse_json_response(response.content)
     
-    if not result:
+    if not result or not isinstance(result, dict) or "evaluation" not in result:
         return {
             "evaluation": {
                 "clause_id": clause["clause_id"],
@@ -222,7 +222,7 @@ def _evaluate_clause(
                 "confidence": 0.3,
                 "evidence": None,
                 "evidence_location": None,
-                "reasoning": f"Failed to parse LLM response: {response.content[:500]}",
+                "reasoning": f"Failed to parse LLM response or missing evaluation key. Response: {response.content[:200]}...",
                 "counterfactual": None,
                 "needs_human_review": True
             },
@@ -253,7 +253,7 @@ def _self_critique(
     response = llm.invoke(messages)
     result = _parse_json_response(response.content)
     
-    if not result:
+    if not result or not isinstance(result, dict):
         return {"should_revise": False, "revised_evaluation": None}
     
     return result
@@ -275,14 +275,18 @@ def _parse_json_response(response_text: str) -> dict | None:
             response_text = response_text[start:end].strip()
     
     try:
-        return json.loads(response_text)
+        parsed = json.loads(response_text)
+        if isinstance(parsed, dict):
+            return parsed
     except json.JSONDecodeError:
         # Try to find JSON object in response
         try:
             start = response_text.find("{")
             end = response_text.rfind("}") + 1
             if start >= 0 and end > start:
-                return json.loads(response_text[start:end])
+                parsed = json.loads(response_text[start:end])
+                if isinstance(parsed, dict):
+                    return parsed
         except json.JSONDecodeError:
             pass
     
