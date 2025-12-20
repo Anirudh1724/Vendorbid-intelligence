@@ -1,14 +1,20 @@
-import { NavLink, useParams, useLocation } from 'react-router-dom';
+import { NavLink, useParams, useLocation, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, FileText, Users, ClipboardCheck, BarChart3, Shield, Settings, LogOut, Crown } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 export function Sidebar() {
     const { rfpId } = useParams();
     const location = useLocation();
+    const navigate = useNavigate();
 
     // Priority: URL params > path regex > localStorage (for cross-page persistence)
     const storedRfpId = localStorage.getItem('activeRfpId');
     const currentRfpId = rfpId || (location.pathname.match(/\/rfp\/([^\/]+)/)?.[1]) || storedRfpId;
+
+    const handleSignOut = () => {
+        localStorage.removeItem('activeRfpId');
+        navigate('/login');
+    };
 
     const navItems = [
         { path: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
@@ -80,7 +86,7 @@ export function Sidebar() {
 
             {/* Logout */}
             <div className="p-3 border-t border-slate-200">
-                <button className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
+                <button onClick={handleSignOut} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
                     <LogOut className="w-5 h-5" />
                     <span>Sign Out</span>
                 </button>
