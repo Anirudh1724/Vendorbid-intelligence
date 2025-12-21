@@ -92,14 +92,132 @@ async def health_check():
 
 
 # ============================================================================
+# DEMO DATA ENDPOINT - FOR HACKATHON DEMO
+# ============================================================================
+
+DEMO_CLAUSES = [
+    {"clause_id": "REQ-001", "text": "Vendor must have ISO 9001:2015 certification", "category": "Technical", "severity": "MANDATORY", "original_reference": "Section 3.1"},
+    {"clause_id": "REQ-002", "text": "Performance bond of $2.5M required within 30 days", "category": "Financial", "severity": "MANDATORY", "original_reference": "Section 4.2"},
+    {"clause_id": "REQ-003", "text": "Minimum 5 years experience in government IT projects", "category": "Experience", "severity": "MANDATORY", "original_reference": "Section 2.1"},
+    {"clause_id": "REQ-004", "text": "SOC 2 Type II compliance required", "category": "Security", "severity": "MANDATORY", "original_reference": "Section 5.3"},
+    {"clause_id": "REQ-005", "text": "24/7 support SLA with 2-hour response time", "category": "Support", "severity": "MANDATORY", "original_reference": "Section 6.1"},
+    {"clause_id": "REQ-006", "text": "Data residency within country borders", "category": "Security", "severity": "MANDATORY", "original_reference": "Section 5.4"},
+    {"clause_id": "REQ-007", "text": "Quarterly progress reports required", "category": "Reporting", "severity": "PREFERRED", "original_reference": "Section 7.2"},
+    {"clause_id": "REQ-008", "text": "Delivery within 90 calendar days", "category": "Timeline", "severity": "MANDATORY", "original_reference": "Section 8.1"},
+    {"clause_id": "REQ-009", "text": "Staff must have security clearance", "category": "Security", "severity": "MANDATORY", "original_reference": "Section 5.5"},
+    {"clause_id": "REQ-010", "text": "Agile methodology with 2-week sprints", "category": "Methodology", "severity": "PREFERRED", "original_reference": "Section 9.1"},
+]
+
+DEMO_VENDORS = {
+    "vendor_1": {"company_name": "TechCorp Solutions", "experience_years": 12, "certifications": ["ISO 9001:2015", "SOC 2 Type II", "ISO 27001"], "employees": 450},
+    "vendor_2": {"company_name": "GlobalSoft Inc.", "experience_years": 8, "certifications": ["ISO 9001:2015", "SOC 2 Type II"], "employees": 280},
+    "vendor_3": {"company_name": "InnovateTech Ltd.", "experience_years": 3, "certifications": ["ISO 9001:2015"], "employees": 85},
+}
+
+DEMO_EVALUATIONS = [
+    # TechCorp - 100% compliant
+    {"vendor_id": "vendor_1", "clause_id": "REQ-001", "status": "COMPLIANT", "confidence": 0.95, "evidence": "ISO 9001:2015 certificate valid until 2026", "reasoning": "Certificate verified"},
+    {"vendor_id": "vendor_1", "clause_id": "REQ-002", "status": "COMPLIANT", "confidence": 0.92, "evidence": "Bank guarantee letter for $3M submitted", "reasoning": "Exceeds requirement"},
+    {"vendor_id": "vendor_1", "clause_id": "REQ-003", "status": "COMPLIANT", "confidence": 0.98, "evidence": "12 years experience, 15 government projects", "reasoning": "Exceeds 5 year minimum"},
+    {"vendor_id": "vendor_1", "clause_id": "REQ-004", "status": "COMPLIANT", "confidence": 0.94, "evidence": "SOC 2 Type II audit report dated 2024", "reasoning": "Current certification"},
+    {"vendor_id": "vendor_1", "clause_id": "REQ-005", "status": "COMPLIANT", "confidence": 0.91, "evidence": "24/7 NOC with 1-hour SLA commitment", "reasoning": "Exceeds 2-hour requirement"},
+    {"vendor_id": "vendor_1", "clause_id": "REQ-006", "status": "COMPLIANT", "confidence": 0.96, "evidence": "Local data centers in 3 cities", "reasoning": "Full compliance"},
+    {"vendor_id": "vendor_1", "clause_id": "REQ-007", "status": "COMPLIANT", "confidence": 0.88, "evidence": "Monthly reports proposed", "reasoning": "Exceeds quarterly"},
+    {"vendor_id": "vendor_1", "clause_id": "REQ-008", "status": "COMPLIANT", "confidence": 0.93, "evidence": "75-day delivery timeline proposed", "reasoning": "Within requirement"},
+    {"vendor_id": "vendor_1", "clause_id": "REQ-009", "status": "COMPLIANT", "confidence": 0.97, "evidence": "All staff cleared, documentation provided", "reasoning": "Full compliance"},
+    {"vendor_id": "vendor_1", "clause_id": "REQ-010", "status": "COMPLIANT", "confidence": 0.89, "evidence": "Agile team with 2-week sprints", "reasoning": "Matches requirement"},
+    # GlobalSoft - 80% compliant
+    {"vendor_id": "vendor_2", "clause_id": "REQ-001", "status": "COMPLIANT", "confidence": 0.94, "evidence": "ISO 9001:2015 certified", "reasoning": "Valid certificate"},
+    {"vendor_id": "vendor_2", "clause_id": "REQ-002", "status": "PARTIAL", "confidence": 0.65, "evidence": "$2M bond proposed", "reasoning": "$500K shortfall"},
+    {"vendor_id": "vendor_2", "clause_id": "REQ-003", "status": "COMPLIANT", "confidence": 0.91, "evidence": "8 years experience", "reasoning": "Meets requirement"},
+    {"vendor_id": "vendor_2", "clause_id": "REQ-004", "status": "COMPLIANT", "confidence": 0.93, "evidence": "SOC 2 Type II certified", "reasoning": "Valid audit"},
+    {"vendor_id": "vendor_2", "clause_id": "REQ-005", "status": "COMPLIANT", "confidence": 0.87, "evidence": "24/7 support offered", "reasoning": "Meets SLA"},
+    {"vendor_id": "vendor_2", "clause_id": "REQ-006", "status": "NON_COMPLIANT", "confidence": 0.85, "evidence": "Cloud hosted in multiple regions", "reasoning": "Data may leave country"},
+    {"vendor_id": "vendor_2", "clause_id": "REQ-007", "status": "COMPLIANT", "confidence": 0.82, "evidence": "Quarterly reports included", "reasoning": "Meets requirement"},
+    {"vendor_id": "vendor_2", "clause_id": "REQ-008", "status": "COMPLIANT", "confidence": 0.88, "evidence": "85-day delivery", "reasoning": "Within timeline"},
+    {"vendor_id": "vendor_2", "clause_id": "REQ-009", "status": "PARTIAL", "confidence": 0.60, "evidence": "70% staff cleared", "reasoning": "Pending clearances"},
+    {"vendor_id": "vendor_2", "clause_id": "REQ-010", "status": "COMPLIANT", "confidence": 0.86, "evidence": "Scrum methodology", "reasoning": "Agile approach"},
+    # InnovateTech - 50% compliant
+    {"vendor_id": "vendor_3", "clause_id": "REQ-001", "status": "COMPLIANT", "confidence": 0.90, "evidence": "ISO 9001:2015 certified", "reasoning": "Valid"},
+    {"vendor_id": "vendor_3", "clause_id": "REQ-002", "status": "NON_COMPLIANT", "confidence": 0.88, "evidence": "No bond mentioned", "reasoning": "Missing requirement"},
+    {"vendor_id": "vendor_3", "clause_id": "REQ-003", "status": "NON_COMPLIANT", "confidence": 0.95, "evidence": "3 years experience", "reasoning": "Below 5 year minimum"},
+    {"vendor_id": "vendor_3", "clause_id": "REQ-004", "status": "NON_COMPLIANT", "confidence": 0.92, "evidence": "SOC 2 not mentioned", "reasoning": "Missing certification"},
+    {"vendor_id": "vendor_3", "clause_id": "REQ-005", "status": "PARTIAL", "confidence": 0.55, "evidence": "Business hours support only", "reasoning": "No 24/7"},
+    {"vendor_id": "vendor_3", "clause_id": "REQ-006", "status": "COMPLIANT", "confidence": 0.87, "evidence": "Local hosting offered", "reasoning": "Meets requirement"},
+    {"vendor_id": "vendor_3", "clause_id": "REQ-007", "status": "COMPLIANT", "confidence": 0.80, "evidence": "Reporting included", "reasoning": "Acceptable"},
+    {"vendor_id": "vendor_3", "clause_id": "REQ-008", "status": "NON_COMPLIANT", "confidence": 0.91, "evidence": "120-day timeline proposed", "reasoning": "Exceeds 90 days"},
+    {"vendor_id": "vendor_3", "clause_id": "REQ-009", "status": "NON_COMPLIANT", "confidence": 0.89, "evidence": "No clearances mentioned", "reasoning": "Missing"},
+    {"vendor_id": "vendor_3", "clause_id": "REQ-010", "status": "COMPLIANT", "confidence": 0.75, "evidence": "Agile approach", "reasoning": "Acceptable"},
+]
+
+@app.post("/api/demo/load")
+async def load_demo_data():
+    """
+    🎯 DEMO ENDPOINT - Load pre-processed sample data instantly.
+    
+    Creates a session with:
+    - 10 sample RFP clauses (Government IT Services RFP)
+    - 3 vendor profiles with varying compliance
+    - Complete evaluations and scores
+    
+    Perfect for demonstrating the system without waiting for uploads.
+    """
+    demo_id = f"demo_{uuid.uuid4().hex[:8]}"
+    
+    # Calculate scores using state dict
+    from app.scoring import calculate_vendor_scores
+    demo_state = {
+        "clauses": DEMO_CLAUSES,
+        "evaluations": DEMO_EVALUATIONS,
+        "vendor_profiles": DEMO_VENDORS,
+        "risk_flags": []
+    }
+    scores = calculate_vendor_scores(demo_state)
+    
+    # Create demo session
+    rfp_sessions[demo_id] = {
+        "mode": "demo",
+        "status": "demo_complete",
+        "rfp_filename": "Government_IT_Services_RFP.pdf",
+        "rfp_content": "Demo RFP content",
+        "created_at": datetime.now().isoformat(),
+        "clauses": DEMO_CLAUSES,
+        "vendors": {vid: {"content": "Demo", "filename": f"{v['company_name']}.pdf"} for vid, v in DEMO_VENDORS.items()},
+        "vendor_profiles": DEMO_VENDORS,
+        "evaluations": DEMO_EVALUATIONS,
+        "risk_flags": [],
+        "vendor_scores": scores,
+        "events": [],
+        "rfp_complete": True,
+        "processing_complete": True,
+        "report_markdown": None
+    }
+    
+    return {
+        "demo_id": demo_id,
+        "rfp_id": demo_id,
+        "message": "🎯 Demo data loaded! 10 clauses, 3 vendors, complete evaluations.",
+        "summary": {
+            "clauses": len(DEMO_CLAUSES),
+            "vendors": len(DEMO_VENDORS),
+            "evaluations": len(DEMO_EVALUATIONS),
+            "winner": "TechCorp Solutions (100% compliant)"
+        }
+    }
+
+
+# ============================================================================
 # NEW INCREMENTAL ENDPOINTS - RFP UPLOAD WITH IMMEDIATE PROCESSING
 # ============================================================================
 
 @app.get("/api/rfps")
 async def get_recent_rfps():
-    """Get list of active RFP sessions."""
+    """Get list of active RFP sessions (excludes demo data)."""
     rfps = []
     for rfp_id, session in rfp_sessions.items():
+        # Skip demo sessions - they shouldn't appear as real RFPs
+        if session.get("mode") == "demo":
+            continue
         rfps.append({
             "rfp_id": rfp_id,
             "name": session.get("rfp_filename", "Untitled RFP"),

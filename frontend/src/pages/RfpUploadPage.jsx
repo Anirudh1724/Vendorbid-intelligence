@@ -80,8 +80,8 @@ export function RfpUploadPage() {
             streamRfpProgress(result.rfp_id, {
                 onAgentProgress: (d) => { addLog(d.message || 'Processing...'); if (d.phase >= 3) setStage(2); },
                 onClauseExtracted: (c) => { setClauses(prev => [...prev, c]); addLog(`Clause: ${c.clause_id}`); },
-                onRfpComplete: (d) => { setStage(3); addLog(`Done: ${d.total_clauses} clauses`, 'success'); },
-                onError: (m) => addLog(m, 'error'),
+                onRfpComplete: (d) => { setStage(3); setUploading(false); addLog(`Done: ${d.total_clauses} clauses`, 'success'); },
+                onError: (m) => { addLog(m, 'error'); setUploading(false); },
                 onDone: () => setUploading(false),
             });
         } catch (err) { addLog(err.message, 'error'); setUploading(false); }
@@ -108,17 +108,47 @@ export function RfpUploadPage() {
                     {stage >= 0 && (
                         <Card>
                             <CardHeader className="flex flex-row items-center justify-between">
-                                <CardTitle>Progress</CardTitle>
+                                <CardTitle>📋 RFP Analysis in Progress</CardTitle>
                                 <Button variant="secondary" size="sm" onClick={handleStartNew}>Start New</Button>
                             </CardHeader>
-                            <CardContent className="space-y-3">
-                                {STAGES.map((s, i) => (
-                                    <div key={s.id} className="flex items-center gap-3">
-                                        {i < stage ? <CheckCircle className="w-5 h-5 text-emerald-500" /> : i === stage ? <Loader2 className="w-5 h-5 text-violet-600 animate-spin" /> : <Circle className="w-5 h-5 text-slate-300" />}
-                                        <span className={i === stage ? 'text-slate-900 font-medium' : i < stage ? 'text-slate-600' : 'text-slate-400'}>{s.label}</span>
+                            <CardContent className="space-y-4">
+                                {/* Progress Bar */}
+                                <div>
+                                    <div className="flex justify-between text-sm mb-2">
+                                        <span className="font-medium">{STAGES[Math.min(stage, 3)]?.label || 'Complete'}</span>
+                                        <span className="text-slate-500">{Math.round((stage + 1) / 4 * 100)}%</span>
                                     </div>
-                                ))}
-                                {stage === 3 && rfpId && <Button onClick={() => navigate(`/rfp/${rfpId}/clauses`)} className="w-full mt-4 bg-violet-600 hover:bg-violet-700">View Clauses</Button>}
+                                    <div className="h-3 bg-slate-200 rounded-full overflow-hidden">
+                                        <div
+                                            className="h-full bg-gradient-to-r from-violet-500 to-indigo-600 transition-all duration-500"
+                                            style={{ width: `${(stage + 1) / 4 * 100}%` }}
+                                        />
+                                    </div>
+                                </div>
+                                {/* Stages */}
+                                <div className="space-y-2">
+                                    {STAGES.map((s, i) => (
+                                        <div key={s.id} className="flex items-center gap-3">
+                                            {i < stage ? <CheckCircle className="w-5 h-5 text-emerald-500" /> : i === stage ? <Loader2 className="w-5 h-5 text-violet-600 animate-spin" /> : <Circle className="w-5 h-5 text-slate-300" />}
+                                            <span className={i === stage ? 'text-slate-900 font-medium' : i < stage ? 'text-emerald-600' : 'text-slate-400'}>{s.label}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                                {/* Live Preview */}
+                                {clauses.length > 0 && (
+                                    <div className="mt-4 p-3 bg-slate-50 rounded-lg">
+                                        <p className="text-xs font-medium text-slate-500 mb-2">📊 LIVE EXTRACTION PREVIEW</p>
+                                        <div className="space-y-2 max-h-32 overflow-y-auto">
+                                            {clauses.slice(-3).map((c, i) => (
+                                                <div key={i} className="text-sm bg-white p-2 rounded border-l-2 border-violet-500">
+                                                    <span className="font-mono text-violet-600">{c.clause_id}</span>
+                                                </div>
+                                            ))}
+                                            {clauses.length > 3 && <p className="text-xs text-slate-400">+{clauses.length - 3} more extracted...</p>}
+                                        </div>
+                                    </div>
+                                )}
+                                {stage === 3 && rfpId && <Button onClick={() => navigate(`/rfp/${rfpId}/clauses`)} className="w-full mt-4 bg-violet-600 hover:bg-violet-700">✅ View Extracted Clauses</Button>}
                             </CardContent>
                         </Card>
                     )}

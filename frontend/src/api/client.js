@@ -10,6 +10,13 @@ export async function getRecentRfps() {
     return res.json();
 }
 
+// 🎯 DEMO - Load pre-processed sample data instantly
+export async function loadDemoData() {
+    const res = await fetch(`${API_BASE}/api/demo/load`, { method: 'POST' });
+    if (!res.ok) throw new Error('Failed to load demo');
+    return res.json();
+}
+
 export async function uploadRfp(file) {
     const formData = new FormData();
     formData.append('rfp_file', file);

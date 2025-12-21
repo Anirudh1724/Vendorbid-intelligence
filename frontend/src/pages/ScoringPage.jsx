@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Trophy, Medal, Award, FileText } from 'lucide-react';
+import { Trophy, Medal, Award, FileText, CheckCircle, Sparkles, Download } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { AppLayout } from '../components/layout/AppLayout';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
@@ -67,6 +67,40 @@ export function ScoringPage() {
 
     return (
         <AppLayout title="Scoring & Results" subtitle="Vendor ranking">
+            {/* 🏆 RECOMMENDATION CARD - The Winner */}
+            {vendors.length > 0 && (
+                <Card className="mb-6 bg-gradient-to-r from-emerald-500 to-teal-600 text-white border-0">
+                    <CardContent className="p-6">
+                        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+                            <div className="flex items-center gap-4">
+                                <div className="p-3 bg-white/20 rounded-xl">
+                                    <Trophy className="w-10 h-10" />
+                                </div>
+                                <div>
+                                    <p className="text-sm text-white/70 mb-1">🏆 RECOMMENDED VENDOR</p>
+                                    <h3 className="text-2xl font-bold">{vendors[0]?.name}</h3>
+                                    <p className="text-white/80 mt-1">{Math.round(vendors[0]?.score * 100)}% compliance score</p>
+                                </div>
+                            </div>
+                            <Button
+                                onClick={handleReport}
+                                disabled={generating}
+                                className="bg-white text-emerald-700 hover:bg-white/90 font-semibold"
+                            >
+                                <Download className="w-4 h-4" />
+                                {generating ? 'Generating...' : 'Download Report'}
+                            </Button>
+                        </div>
+                        <div className="mt-4 pt-4 border-t border-white/20 grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                            <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4" /> Highest Score</div>
+                            <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4" /> Strong Technical</div>
+                            <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4" /> Risk Assessed</div>
+                            <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4" /> AI Verified</div>
+                        </div>
+                    </CardContent>
+                </Card>
+            )}
+
             {/* Top 3 */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
                 {vendors.slice(0, 3).map((v, i) => (

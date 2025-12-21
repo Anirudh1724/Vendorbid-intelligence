@@ -1,18 +1,19 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileText, Users, ClipboardList, BarChart3, Plus, ArrowRight, Clock, Loader2 } from 'lucide-react';
+import { FileText, Users, ClipboardList, BarChart3, Plus, ArrowRight, Clock, Loader2, Play, Sparkles } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { AppLayout } from '../components/layout/AppLayout';
 import { KPICard } from '../components/shared/KPICard';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
-import { getRecentRfps } from '../api/client';
+import { getRecentRfps, loadDemoData } from '../api/client';
 
 export function DashboardPage() {
     const navigate = useNavigate();
     const [rfps, setRfps] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [demoLoading, setDemoLoading] = useState(false);
 
     useEffect(() => {
         loadRfps();
@@ -26,6 +27,21 @@ export function DashboardPage() {
             console.error('Failed to load RFPs:', err);
         } finally {
             setLoading(false);
+        }
+    };
+
+    // 🎯 Load demo data and navigate to results
+    const handleLoadDemo = async () => {
+        setDemoLoading(true);
+        try {
+            const result = await loadDemoData();
+            localStorage.setItem('activeRfpId', result.rfp_id);
+            navigate(`/rfp/${result.rfp_id}/matrix`);
+        } catch (err) {
+            console.error('Demo load failed:', err);
+            alert('Failed to load demo. Check if backend is running.');
+        } finally {
+            setDemoLoading(false);
         }
     };
 
@@ -61,13 +77,48 @@ export function DashboardPage() {
 
     return (
         <AppLayout title="Welcome back, Admin!" subtitle="Here's what's happening with your procurements today.">
-            {/* Action Button */}
-            <div className="flex justify-end mb-6">
-                <Button onClick={() => navigate('/rfp')} className="bg-violet-600 hover:bg-violet-700">
-                    <Plus className="w-4 h-4" />
-                    New RFP
-                </Button>
-            </div>
+            {/* 🎯 DEMO QUICK START - The Magic Button */}
+            <Card className="mb-6 bg-gradient-to-r from-violet-600 to-indigo-600 text-white border-0">
+                <CardContent className="p-6">
+                    <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+                        <div className="flex items-center gap-4">
+                            <div className="p-3 bg-white/20 rounded-xl">
+                                <Sparkles className="w-8 h-8" />
+                            </div>
+                            <div>
+                                <h3 className="text-xl font-bold mb-1">🎯 Quick Start Demo</h3>
+                                <p className="text-white/80">Try our AI with pre-loaded sample data: Government IT Services RFP + 3 Vendors</p>
+                            </div>
+                        </div>
+                        <div className="flex gap-3">
+                            <button
+                                onClick={handleLoadDemo}
+                                disabled={demoLoading}
+                                style={{ backgroundColor: 'white', color: '#6d28d9', fontWeight: 600 }}
+                                className="inline-flex items-center gap-2 h-10 px-6 rounded-lg hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                            >
+                                {demoLoading ? (
+                                    <><Loader2 className="w-4 h-4 animate-spin" /> Loading...</>
+                                ) : (
+                                    <><Play className="w-4 h-4" /> Load Demo Data</>
+                                )}
+                            </button>
+                            <button
+                                onClick={() => navigate('/rfp')}
+                                style={{ border: '1px solid rgba(255,255,255,0.5)', color: 'white', backgroundColor: 'transparent' }}
+                                className="inline-flex items-center gap-2 h-10 px-4 rounded-lg hover:bg-white/10 cursor-pointer"
+                            >
+                                <Plus className="w-4 h-4" /> Upload Your Own
+                            </button>
+                        </div>
+                    </div>
+                    <div className="mt-4 pt-4 border-t border-white/20 grid grid-cols-3 gap-4 text-center text-sm">
+                        <div><span className="font-bold text-lg">10</span><br />Requirements</div>
+                        <div><span className="font-bold text-lg">3</span><br />Vendors</div>
+                        <div><span className="font-bold text-lg">30</span><br />AI Evaluations</div>
+                    </div>
+                </CardContent>
+            </Card>
 
             {/* KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
